@@ -15,7 +15,9 @@
 #include "xrit/processor/calib.h"
 #include "xrit/xrit_file.h"
 #include "xrit_channel_processor.h"
+#include <algorithm>
 #include <cstdint>
+#include <map>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -322,9 +324,10 @@ namespace satdump
                 }
 
                 // Make sure directories exist
-                if (!std::filesystem::exists(directory + "/IMAGES/Unknown/"))
-                    std::filesystem::create_directories(directory + "/IMAGES/Unknown/");
-                image::save_img(img, std::string(directory + "/IMAGES/Unknown/" + meta.filename).c_str());
+                std::string unknown_dir = organized_dir != "" ? organized_dir + "/Unknown/" : directory + "/IMAGES/Unknown/";
+                if (!std::filesystem::exists(unknown_dir))
+                    std::filesystem::create_directories(unknown_dir);
+                image::save_img(img, std::string(unknown_dir + meta.filename).c_str());
                 return;
             }
 
@@ -486,6 +489,120 @@ namespace satdump
             // Save the actual img
             if (!in_memory_mode)
                 image::save_img(img, directory_path + filename);
+
+            // Expose channel + composites in the organized layout
+            if (!in_memory_mode && organized_dir != "")
+                organizeOutputs(pro, directory_path, meta);
+        }
+
+        namespace
+        {
+            std::string replace_all(std::string s, const std::string &from, const std::string &to)
+            {
+                size_t pos = 0;
+                while ((pos = s.find(from, pos)) != std::string::npos)
+                {
+                    s.replace(pos, from.size(), to);
+                    pos += to.size();
+                }
+                return s;
+            }
+
+            bool is_image_ext(std::string ext)
+            {
+                std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+                return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".j2k" || ext == ".jp2" || ext == ".tif" || ext == ".tiff" || ext == ".qoi" || ext == ".pbm" || ext == ".pgm" ||
+                       ext == ".ppm";
+            }
+        } // namespace
+
+        void XRITChannelProcessor::organizeOutputs(std::shared_ptr<products::ImageProduct> pro, std::string pro_path, xrit::XRITFileInfo &meta)
+        {
+            try
+            {
+                // Map raw channel filenames to their channel names
+                std::map<std::string, std::string> channel_files;
+                for (auto &h : pro->images)
+                    channel_files[h.filename] = h.channel_name;
+
+                std::string sat = meta.satellite_name;
+                std::string region = meta.region;
+                std::string timestr = timestamp_to_string2(meta.timestamp) + "Z"; // YYYY-MM-DD_HH-MM-SSZ
+
+                std::string base = organized_dir + "/" + sat + "/" + (region == "" ? "" : region + "/");
+
+                for (auto &entry : std::filesystem::directory_iterator(pro_path))
+                {
+                    if (!entry.is_regular_file())
+                        continue;
+
+                    std::filesystem::path src = entry.path();
+                    std::string ext = src.extension().string();
+                    if (!is_image_ext(ext))
+                        continue;
+
+                    std::string stem = src.stem().string();
+                    std::string type;
+
+                    if (channel_files.count(src.filename().string()))
+                    {
+                        // Raw channel. Numeric ones become "Channel 13", L2 ones keep their name (eg, ACHT)
+                        std::string ch = channel_files[src.filename().string()];
+                        type = ch.find_first_not_of("0123456789") == std::string::npos ? "Channel " + ch : ch;
+                    }
+                    else
+                    {
+                        // Raw channel saved with a "_1" suffix on duplicate, or other leftover
+                        if (stem.rfind(meta.satellite_short_name + "_", 0) == 0)
+                            continue;
+
+                        // Composite : <instrument>_rgb_<Name>[_map]
+                        bool is_map = false;
+                        if (stem.size() > 4 && stem.compare(stem.size() - 4, 4, "_map") == 0)
+                        {
+                            is_map = true;
+                            stem = stem.substr(0, stem.size() - 4);
+                        }
+
+                        size_t rgb_pos = stem.find("_rgb_");
+                        if (rgb_pos != std::string::npos)
+                            stem = stem.substr(rgb_pos + 5);
+
+                        type = replace_all(stem, "_", " ");
+                        if (is_map)
+                            type += " (map)";
+                    }
+
+                    // Windows does not like trailing spaces / dots in folder names
+                    while (type.size() > 0 && (type.back() == ' ' || type.back() == '.'))
+                        type.pop_back();
+                    if (type == "")
+                        continue;
+
+                    std::string type_dir = base + type + "/";
+                    std::string dst_name = sat + "_" + (region == "" ? "" : replace_all(region, " ", "-") + "_") + replace_all(type, " ", "-") + "_" + timestr + ext;
+                    std::filesystem::path dst = std::filesystem::path(type_dir + dst_name);
+
+                    if (!std::filesystem::exists(type_dir))
+                        std::filesystem::create_directories(type_dir);
+
+                    if (std::filesystem::exists(dst))
+                    {
+                        if (std::filesystem::equivalent(src, dst))
+                            continue; // Already linked
+                        std::filesystem::remove(dst);
+                    }
+
+                    std::error_code ec;
+                    std::filesystem::create_hard_link(src, dst, ec);
+                    if (ec) // Eg, different volumes or unsupported FS. Copy instead
+                        std::filesystem::copy_file(src, dst, std::filesystem::copy_options::overwrite_existing);
+                }
+            }
+            catch (std::exception &e)
+            {
+                logger->error("Error organizing output files : %s", e.what());
+            }
         }
 
         void XRITChannelProcessor::process_composites(std::shared_ptr<products::ImageProduct> pro, std::string pro_path)

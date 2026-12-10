@@ -148,8 +148,6 @@ namespace goes
                 if (!write_images)
                     return;
 
-                if (!std::filesystem::exists(directory + "/IMAGES"))
-                    std::filesystem::create_directory(directory + "/IMAGES");
 
                 satdump::xrit::ImageStructureRecord image_structure_record = file.getHeader<satdump::xrit::ImageStructureRecord>();
 
@@ -172,7 +170,14 @@ namespace goes
                     if (all_processors.count(processor_name) == 0)
                     {
                         auto p = std::make_shared<satdump::xrit::XRITChannelProcessor>();
-                        if (is_l2)
+                        if (organized_output)
+                        {
+                            // Full products (product.cbor + channels) kept for reprocessing,
+                            // images are exposed per-type in organized_dir
+                            p->directory = organized_dir + (is_l2 ? "/_raw/L2" : "/_raw/IMAGES");
+                            p->organized_dir = organized_dir;
+                        }
+                        else if (is_l2)
                             p->directory = d_output_file_hint.substr(0, d_output_file_hint.rfind('/')) + "/L2";
                         else
                             p->directory = d_output_file_hint.substr(0, d_output_file_hint.rfind('/')) + "/IMAGES";
@@ -184,19 +189,26 @@ namespace goes
                 }
                 else if (noaa_header.noaa_specific_compression == 5) // Gif?
                 {
-                    logger->info("Writing file " + directory + "/IMAGES/" + current_filename + ".gif" + "...");
+                    std::string gif_dir = organized_output ? images_dir + "/NWS Charts" : images_dir;
+                    if (!std::filesystem::exists(gif_dir))
+                        std::filesystem::create_directories(gif_dir);
+
+                    logger->info("Writing file " + gif_dir + "/" + current_filename + ".gif" + "...");
 
                     int offset = primary_header.total_header_length;
 
                     // Write file out
-                    std::ofstream fileo(directory + "/IMAGES/" + current_filename + ".gif", std::ios::binary);
+                    std::ofstream fileo(gif_dir + "/" + current_filename + ".gif", std::ios::binary);
                     fileo.write((char *)&file.lrit_data[offset], file.lrit_data.size() - offset);
                     fileo.close();
                 }
                 else // Write raw image dats
                 {
                     image::Image image(&file.lrit_data[primary_header.total_header_length], 8, image_structure_record.columns_count, image_structure_record.lines_count, 1);
-                    image::save_img(image, directory + "/IMAGES/" + current_filename);
+                    std::string raw_dir = organized_output ? images_dir + "/Unknown" : images_dir;
+                    if (!std::filesystem::exists(raw_dir))
+                        std::filesystem::create_directories(raw_dir);
+                    image::save_img(image, raw_dir + "/" + current_filename);
                 }
             }
             // Check if this EMWIN data

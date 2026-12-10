@@ -1,4 +1,5 @@
 #include "module_goes_lrit_data_decoder.h"
+#include "core/config.h"
 #include "core/plugin.h"
 #include "imgui/imgui.h"
 #include "logger.h"
@@ -21,6 +22,8 @@ namespace goes
             write_lrit = parameters.contains("write_lrit") ? parameters["write_lrit"].get<bool>() : false;
             write_emwin_text = parameters.contains("write_emwin_text") ? parameters["write_emwin_text"].get<bool>() : false;
             write_emwin_nws = parameters.contains("write_emwin_nws") ? parameters["write_emwin_nws"].get<bool>() : true;
+            organized_output = parameters.contains("organized_output") ? parameters["organized_output"].get<bool>() : true;
+            organized_dir = parameters.contains("organized_dir") ? parameters["organized_dir"].get<std::string>() : "";
 
             if (parse_dcs && parameters.contains("tracked_addresses") && parameters["tracked_addresses"].is_string())
             {
@@ -55,10 +58,40 @@ namespace goes
         void GOESLRITDataDecoderModule::process()
         {
             directory = d_output_file_hint.substr(0, d_output_file_hint.rfind('/'));
+            images_dir = directory + "/IMAGES";
+
+            if (organized_output)
+            {
+                // Everything goes into one fixed GOES folder rather than a new one per session.
+                // If not set explicitly, and this is an auto-generated live session folder,
+                // use <live output path>/GOES. Otherwise <output folder>/GOES.
+                if (organized_dir == "")
+                {
+                    std::filesystem::path session = std::filesystem::path(directory);
+                    std::filesystem::path parent = session.parent_path();
+                    std::string live_path;
+                    try
+                    {
+                        live_path = satdump::satdump_cfg.main_cfg["satdump_directories"]["live_processing_path"]["value"].get<std::string>();
+                    }
+                    catch (std::exception &)
+                    {
+                    }
+                    std::error_code ec;
+                    if (live_path != "" && std::filesystem::exists(live_path) && std::filesystem::equivalent(parent, std::filesystem::path(live_path), ec) && !ec)
+                        organized_dir = parent.string() + "/GOES";
+                    else
+                        organized_dir = directory + "/GOES";
+                }
+
+                logger->info("Organized output enabled. Writing to " + organized_dir);
+                directory = organized_dir;
+                images_dir = organized_dir;
+            }
 
             if (!std::filesystem::exists(directory))
-                std::filesystem::create_directory(directory);
-            if (write_images && !std::filesystem::exists(directory + "/IMAGES/Unknown"))
+                std::filesystem::create_directories(directory);
+            if (write_images && !organized_output && !std::filesystem::exists(directory + "/IMAGES/Unknown"))
                 std::filesystem::create_directories(directory + "/IMAGES/Unknown");
             if (parse_dcs && !std::filesystem::exists(directory + "/DCS"))
                 std::filesystem::create_directory(directory + "/DCS");

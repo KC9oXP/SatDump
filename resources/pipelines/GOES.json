@@ -142,7 +142,8 @@
                     "write_emwin": true,
                     "write_messages": true,
                     "write_dcs": false,
-                    "write_unknown": false
+                    "write_unknown": false,
+                    "organized_output": true
                 }
             }
         }
@@ -406,7 +407,8 @@
                     "write_emwin": true,
                     "write_messages": true,
                     "write_dcs": true,
-                    "write_unknown": false
+                    "write_unknown": false,
+                    "organized_output": true
                 }
             }
         }

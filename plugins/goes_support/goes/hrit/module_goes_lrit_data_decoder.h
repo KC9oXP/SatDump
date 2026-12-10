@@ -36,6 +36,11 @@ namespace goes
             bool fill_missing;
             int max_fill_lines;
 
+            // Organized output (one folder per image type, date in file name)
+            bool organized_output;
+            std::string organized_dir;
+            std::string images_dir;  // NWS charts (gif) and raw/unknown images
+
             std::map<std::string, std::shared_ptr<satdump::xrit::XRITChannelProcessor>> all_processors;
             std::mutex all_processors_mtx;
 

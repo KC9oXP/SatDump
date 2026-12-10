@@ -74,6 +74,15 @@ namespace satdump
             // TODOREWORK DOCUMENT
             void process_composites(std::shared_ptr<products::ImageProduct> pro, std::string pro_path);
 
+            /**
+             * @brief Organized output mode. Exposes every image of a product
+             * (raw channels and composites) in a flat, per-type layout:
+             * organized_dir/<satellite>/<region>/<image type>/<sat>_<region>_<type>_<YYYY-MM-DD_HH-MM-SS>Z.ext
+             * Files are hard-linked (or copied if linking fails) from the
+             * product directory, which is left intact for reprocessing.
+             */
+            void organizeOutputs(std::shared_ptr<products::ImageProduct> pro, std::string pro_path, xrit::XRITFileInfo &meta);
+
         public:
             enum xrit_image_status
             {
@@ -98,6 +107,8 @@ namespace satdump
 
         public:
             std::string directory = "";
+            // If not empty, images are also exposed in a flat per-type layout here
+            std::string organized_dir = "";
             bool in_memory_mode = false;
             std::map<std::string, std::shared_ptr<products::ImageProduct>> in_memory_products;
 
