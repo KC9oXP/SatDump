@@ -197,7 +197,7 @@ if(!$is_arm) {
     cd Limesuite
     mkdir build2
     cd build2
-    cmake $cmake_params .. -DBUILD_SHARED_LIBS=ON -DCMAKE_POLICY_VERSION_MINIMUM="3.5"
+    cmake $cmake_params .. -DBUILD_SHARED_LIBS=ON -DCMAKE_POLICY_VERSION_MINIMUM="3.5" -DCMAKE_CXX_FLAGS="/EHsc /FIchrono"
     ninja install
     cd ../..
 }
