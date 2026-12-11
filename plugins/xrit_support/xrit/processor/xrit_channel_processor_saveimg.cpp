@@ -474,6 +474,11 @@ namespace satdump
             else if (meta.type == XRIT_ELEKTRO_MSUGS)
                 tryApplyELEKTROCalib(p.pro);
 
+            // Save the actual img. This must happen before composites are made,
+            // as they lazy-load channels from disk, including this one.
+            if (!in_memory_mode)
+                image::save_img(img, directory_path + filename);
+
             if (!in_memory_mode)
             {
                 pro->save(directory_path);
@@ -485,10 +490,6 @@ namespace satdump
                     pro->save(directory_path);
                 }
             }
-
-            // Save the actual img
-            if (!in_memory_mode)
-                image::save_img(img, directory_path + filename);
 
             // Expose channel + composites in the organized layout
             if (!in_memory_mode && organized_dir != "")

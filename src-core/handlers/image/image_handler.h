@@ -28,7 +28,17 @@ namespace satdump
         };
 
         inline void to_json(nlohmann::json &j, const ActiveFilter &v) { j = v.cfg; }
-        inline void from_json(const nlohmann::json &j, ActiveFilter &v) { v.cfg = j; }
+        inline void from_json(const nlohmann::json &j, ActiveFilter &v)
+        {
+            // Also accept [enabled, cfg], as used by some instrument presets
+            if (j.is_array() && j.size() == 2 && j[0].is_boolean())
+            {
+                v.enabled = j[0].get<bool>();
+                v.cfg = j[1];
+            }
+            else
+                v.cfg = j;
+        }
 
         /**
          * @brief The main standard ImageHandler.

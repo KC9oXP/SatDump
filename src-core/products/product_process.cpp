@@ -16,10 +16,11 @@ namespace satdump
 
             bool use_preset_cache = p->d_use_preset_cache;
 
-            auto instr_cfg = handler->getInstrumentCfg();
-            if (instr_cfg.contains("presets"))
+            // Only presets the handler found can be made (all channels present...).
+            // Trying the others just spams errors, eg on partial live xRIT products.
+            auto presets = handler->getAvailablePresets();
             {
-                for (auto &cfg : instr_cfg["presets"])
+                for (auto cfg : presets)
                 {
                     // TODOREWORK REMOVE THIS ASAP!!!!!!
                     if (!cfg.contains("autogen"))

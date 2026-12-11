@@ -75,6 +75,8 @@ namespace satdump
 
         public:
             nlohmann::json getInstrumentCfg() { return instrument_cfg; }
+            // Presets that passed the handler's filter (eg, all required channels present)
+            const std::vector<nlohmann::json> &getAvailablePresets() { return all_presets; }
             virtual bool saveResult(std::string directory);
 
         public:
